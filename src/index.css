@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+
+/* Dark mode driven by a `.dark` class on <html> (toggled from settings/theme). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f3f6;
+  --color-border: #e3e6eb;
+  --color-fg: #1a1d24;
+  --color-muted: #6b7280;
+  --color-brand: #aa3bff;
+  --color-brand-fg: #ffffff;
+  --color-income: #16a34a;
+  --color-expense: #dc2626;
+  --color-transfer: #2563eb;
+}
+
+.dark {
+  --color-bg: #0f1116;
+  --color-surface: #161a22;
+  --color-surface-2: #1d222c;
+  --color-border: #2a2f3a;
+  --color-fg: #e6e8ec;
+  --color-muted: #9aa3b2;
+  --color-brand: #c084fc;
+  --color-income: #4ade80;
+  --color-expense: #f87171;
+  --color-transfer: #60a5fa;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}

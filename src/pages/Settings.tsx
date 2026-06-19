@@ -9,20 +9,12 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { Card, Button, Input, Select, SectionTitle, Spinner } from '@/components/ui'
+import { ModelPicker } from '@/components/ModelPicker'
 import { formatDateTime } from '@/lib/format'
 import { clearAllData } from '@/db/schema'
 
 const COMMON_CURRENCIES = [
   'USD', 'EUR', 'GBP', 'INR', 'JPY', 'AUD', 'CAD', 'CHF', 'CNY', 'SGD', 'AED',
-]
-
-const MODELS = [
-  'anthropic/claude-sonnet-4.5',
-  'anthropic/claude-3.5-sonnet',
-  'openai/gpt-4o',
-  'openai/gpt-4o-mini',
-  'google/gemini-2.0-flash-001',
-  'meta-llama/llama-3.3-70b-instruct',
 ]
 
 export default function Settings() {
@@ -188,19 +180,13 @@ export default function Settings() {
         </label>
         <label className="block text-sm">
           <span className="mb-1 block text-[var(--color-muted)]">Model</span>
-          <Input
-            list="or-models"
+          <ModelPicker
             value={modelDraft}
-            onChange={(e) => {
-              setModelDraft(e.target.value)
+            onChange={(id) => {
+              setModelDraft(id)
               setKeySaved(false)
             }}
           />
-          <datalist id="or-models">
-            {MODELS.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
         </label>
         <div className="flex items-center gap-3">
           <Button

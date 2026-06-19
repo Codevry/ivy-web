@@ -12,10 +12,10 @@ export interface TxnFilter {
   accountIds?: string[]
   /** Category ids; use UNCATEGORIZED for transactions with no category. */
   categoryIds?: string[]
+  /** Category ids to exclude; use UNCATEGORIZED for no-category transactions. */
+  excludeCategoryIds?: string[]
   currencies?: string[]
   search?: string
-  amountMin?: number
-  amountMax?: number
 }
 
 export type AccountMap = Map<string, Account>
@@ -54,12 +54,14 @@ export function filterTransactions(
       const cat = t.categoryId ?? UNCATEGORIZED
       if (!filter.categoryIds.includes(cat)) return false
     }
+    if (filter.excludeCategoryIds && filter.excludeCategoryIds.length) {
+      const cat = t.categoryId ?? UNCATEGORIZED
+      if (filter.excludeCategoryIds.includes(cat)) return false
+    }
     if (filter.currencies && filter.currencies.length) {
       const cur = accountCurrency(t.accountId, accounts)
       if (!filter.currencies.includes(cur)) return false
     }
-    if (filter.amountMin != null && t.amount < filter.amountMin) return false
-    if (filter.amountMax != null && t.amount > filter.amountMax) return false
     if (search) {
       const hay = `${t.title ?? ''} ${t.description ?? ''}`.toLowerCase()
       if (!hay.includes(search)) return false

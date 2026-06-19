@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type {
   ButtonHTMLAttributes,
   HTMLAttributes,
@@ -5,6 +6,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from 'react'
+import { X } from 'lucide-react'
 
 function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
@@ -146,6 +148,79 @@ export function Badge({
     >
       {children}
     </span>
+  )
+}
+
+export function Chip({
+  children,
+  onRemove,
+}: {
+  children: ReactNode
+  onRemove?: () => void
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] py-1 pl-2.5 pr-1.5 text-xs">
+      <span className="truncate">{children}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="rounded-full p-0.5 text-[var(--color-muted)] hover:bg-[var(--color-border)] hover:text-[var(--color-fg)]"
+          aria-label="Remove filter"
+        >
+          <X size={12} />
+        </button>
+      )}
+    </span>
+  )
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+}: {
+  open: boolean
+  onClose: () => void
+  title: ReactNode
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
+      <div className="relative z-10 my-auto flex max-h-[85vh] w-full max-w-lg flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+        <header className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3">
+          <h2 className="font-semibold">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="text-[var(--color-muted)] hover:text-[var(--color-fg)]"
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+        {footer && (
+          <footer className="flex items-center justify-end gap-2 border-t border-[var(--color-border)] px-4 py-3">
+            {footer}
+          </footer>
+        )}
+      </div>
+    </div>
   )
 }
 

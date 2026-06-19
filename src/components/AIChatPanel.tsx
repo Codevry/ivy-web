@@ -18,7 +18,7 @@ const SUGGESTIONS = [
 ]
 
 export function AIChatPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const apiKey = useAppStore((s) => s.openRouterKey)
+  const apiKey = useAppStore((s) => s.openRouterKey.trim())
   const model = useAppStore((s) => s.openRouterModel)
   const loaded = useAppStore((s) => s.loaded)
   const snapshot = useSnapshot()

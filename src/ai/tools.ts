@@ -37,12 +37,15 @@ const filterSchema = {
     categories: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Category names or ids; use "Uncategorized" for none',
+      description: 'Category names or ids to include; use "Uncategorized" for none',
+    },
+    excludeCategories: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Category names or ids to exclude; use "Uncategorized" for none',
     },
     currencies: { type: 'array', items: { type: 'string' } },
     search: { type: 'string', description: 'Substring match on title/description' },
-    amountMin: { type: 'number' },
-    amountMax: { type: 'number' },
   },
 }
 
@@ -114,10 +117,9 @@ interface RawFilter {
   types?: TransactionType[]
   accounts?: string[]
   categories?: string[]
+  excludeCategories?: string[]
   currencies?: string[]
   search?: string
-  amountMin?: number
-  amountMax?: number
 }
 
 function toTxnFilter(snap: DataSnapshot, raw: RawFilter = {}): TxnFilter {
@@ -131,10 +133,11 @@ function toTxnFilter(snap: DataSnapshot, raw: RawFilter = {}): TxnFilter {
     categoryIds: raw.categories
       ?.map((c) => resolveCategoryId(snap, c))
       .filter((x): x is string => !!x),
+    excludeCategoryIds: raw.excludeCategories
+      ?.map((c) => resolveCategoryId(snap, c))
+      .filter((x): x is string => !!x),
     currencies: raw.currencies,
     search: raw.search,
-    amountMin: raw.amountMin,
-    amountMax: raw.amountMax,
   }
 }
 

@@ -1,5 +1,5 @@
 import { getIcon } from '@/lib/icons'
-import { androidColorToHex } from '@/lib/color'
+import { androidColorToHex, readableTextColor } from '@/lib/color'
 
 export function IconCircle({
   icon,
@@ -19,7 +19,7 @@ export function IconCircle({
         width: size,
         height: size,
         backgroundColor: `${hex}22`,
-        color: hex,
+        color: readableTextColor(hex),
       }}
     >
       <Icon size={size * 0.55} />
@@ -39,11 +39,16 @@ export function EntityChip({
   muted?: boolean
 }) {
   const hex = androidColorToHex(color)
+  const text = readableTextColor(hex)
   const Icon = getIcon(icon)
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ backgroundColor: `${hex}1f`, color: muted ? undefined : hex }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
+      style={{
+        backgroundColor: `${hex}1f`,
+        color: muted ? undefined : text,
+        borderColor: `${text}59`,
+      }}
     >
       <Icon size={13} />
       {name}

@@ -57,6 +57,10 @@ export async function askAI(opts: {
   signal?: AbortSignal
 }): Promise<AskResult> {
   const { apiKey, model, snapshot, history, onTool, signal } = opts
+  const key = apiKey.trim()
+  if (!key) {
+    throw new Error('No OpenRouter API key set. Add one in Settings → AI.')
+  }
   const messages: ApiMessage[] = [
     { role: 'system', content: systemPrompt(snapshot) },
     ...history.map((h) => ({ role: h.role, content: h.content })),
@@ -67,7 +71,7 @@ export async function askAI(opts: {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': location.origin,
         'X-Title': 'Ivy Web',

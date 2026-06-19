@@ -36,7 +36,7 @@ export function AppLayout() {
             </Button>
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-auto p-6">
+        <main id="scroll-root" className="min-h-0 flex-1 overflow-auto p-6">
           <Outlet />
         </main>
       </div>

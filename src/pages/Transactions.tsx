@@ -1,12 +1,16 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowDown, ArrowUp, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, SlidersHorizontal } from 'lucide-react'
 import { useSnapshot } from '@/hooks/useSnapshot'
-import { DateRangePicker } from '@/components/DateRangePicker'
-import { MultiSelect } from '@/components/MultiSelect'
 import { EntityChip } from '@/components/EntityChip'
-import { Card, Input, Button, cx } from '@/components/ui'
+import { Card, Button, Chip, cx } from '@/components/ui'
+import {
+  FilterDialog,
+  emptyFilters,
+  activeFilterCount,
+  type FilterState,
+} from '@/components/TransactionFilters'
 import {
   filterTransactions,
   indexAccounts,
@@ -16,10 +20,8 @@ import {
   type TxnFilter,
 } from '@/lib/finance'
 import { formatMoney, formatDate } from '@/lib/format'
-import type { DateRange, PresetKey } from '@/lib/dateRanges'
-import type { Transaction, TransactionType } from '@/types'
-
-const TYPES: TransactionType[] = ['INCOME', 'EXPENSE', 'TRANSFER']
+import { PRESETS, type DateRange } from '@/lib/dateRanges'
+import type { Transaction } from '@/types'
 
 type SortKey = 'dateTime' | 'amount'
 
@@ -32,23 +34,20 @@ export default function Transactions() {
     [snap.categories],
   )
 
-  const [preset, setPreset] = useState<PresetKey>('all')
-  const [range, setRange] = useState<DateRange>({})
-  const [types, setTypes] = useState<TransactionType[]>([])
-  const [accountIds, setAccountIds] = useState<string[]>(
-    params.get('account') ? [params.get('account')!] : [],
-  )
-  const [categoryIds, setCategoryIds] = useState<string[]>(
-    params.get('category') ? [params.get('category')!] : [],
-  )
-  const [currencies, setCurrencies] = useState<string[]>([])
-  const [search, setSearch] = useState('')
-  const [amountMin, setAmountMin] = useState('')
-  const [amountMax, setAmountMax] = useState('')
+  const [filters, setFilters] = useState<FilterState>(() => ({
+    ...emptyFilters,
+    accountIds: params.get('account') ? [params.get('account')!] : [],
+    categoryIds: params.get('category') ? [params.get('category')!] : [],
+  }))
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({
     key: 'dateTime',
     dir: 'desc',
   })
+
+  const set = (patch: Partial<FilterState>) =>
+    setFilters((f) => ({ ...f, ...patch }))
+  const resetFilters = () => setFilters(emptyFilters)
 
   const currencyOptions = useMemo(
     () =>
@@ -61,17 +60,18 @@ export default function Transactions() {
 
   const filter: TxnFilter = useMemo(
     () => ({
-      dateFrom: range.from,
-      dateTo: range.to,
-      types: types.length ? types : undefined,
-      accountIds: accountIds.length ? accountIds : undefined,
-      categoryIds: categoryIds.length ? categoryIds : undefined,
-      currencies: currencies.length ? currencies : undefined,
-      search: search || undefined,
-      amountMin: amountMin ? Number(amountMin) : undefined,
-      amountMax: amountMax ? Number(amountMax) : undefined,
+      dateFrom: filters.range.from,
+      dateTo: filters.range.to,
+      types: filters.types.length ? filters.types : undefined,
+      accountIds: filters.accountIds.length ? filters.accountIds : undefined,
+      categoryIds: filters.categoryIds.length ? filters.categoryIds : undefined,
+      excludeCategoryIds: filters.excludeCategoryIds.length
+        ? filters.excludeCategoryIds
+        : undefined,
+      currencies: filters.currencies.length ? filters.currencies : undefined,
+      search: filters.search || undefined,
     }),
-    [range, types, accountIds, categoryIds, currencies, search, amountMin, amountMax],
+    [filters],
   )
 
   const rows = useMemo(() => {
@@ -92,125 +92,168 @@ export default function Transactions() {
     [rows, accountMap, snap.rates, snap.base, snap.transfersAsIncExp],
   )
 
-  const parentRef = useRef<HTMLDivElement>(null)
+  // Virtualize against the page's scroll container so the whole page scrolls
+  // together with the list (rather than the table being its own scroll box).
+  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [scrollMargin, setScrollMargin] = useState(0)
+
+  useLayoutEffect(() => {
+    setScrollEl(document.getElementById('scroll-root'))
+  }, [])
+
+  useLayoutEffect(() => {
+    const sc = scrollEl
+    const li = listRef.current
+    if (!sc || !li) return
+    const measure = () => {
+      const m =
+        li.getBoundingClientRect().top -
+        sc.getBoundingClientRect().top +
+        sc.scrollTop
+      setScrollMargin((prev) => (Math.abs(prev - m) > 0.5 ? m : prev))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(li)
+    const page = document.getElementById('txn-page')
+    if (page) ro.observe(page)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [scrollEl, rows.length > 0])
+
   const virt = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => parentRef.current,
+    getScrollElement: () => scrollEl,
     estimateSize: () => 56,
     overscan: 12,
+    scrollMargin,
   })
 
   function toggleSort(key: SortKey) {
     setSort((s) =>
-      s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' },
+      s.key === key
+        ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: 'desc' },
     )
   }
 
-  function resetFilters() {
-    setPreset('all')
-    setRange({})
-    setTypes([])
-    setAccountIds([])
-    setCategoryIds([])
-    setCurrencies([])
-    setSearch('')
-    setAmountMin('')
-    setAmountMax('')
+  const catName = (id: string) =>
+    id === UNCATEGORIZED
+      ? 'Uncategorized'
+      : (categoryMap.get(id)?.name ?? 'Category')
+
+  const chips: { key: string; label: string; onRemove: () => void }[] = []
+  if (filters.preset !== 'all') {
+    const label =
+      filters.preset === 'custom'
+        ? rangeLabel(filters.range)
+        : (PRESETS.find((p) => p.key === filters.preset)?.label ?? 'Date')
+    chips.push({ key: 'date', label, onRemove: () => set({ preset: 'all', range: {} }) })
   }
+  if (filters.search.trim()) {
+    chips.push({
+      key: 'search',
+      label: `“${filters.search.trim()}”`,
+      onRemove: () => set({ search: '' }),
+    })
+  }
+  filters.types.forEach((t) =>
+    chips.push({
+      key: `type:${t}`,
+      label: cap(t),
+      onRemove: () => set({ types: filters.types.filter((x) => x !== t) }),
+    }),
+  )
+  filters.accountIds.forEach((id) =>
+    chips.push({
+      key: `acc:${id}`,
+      label: accountMap.get(id)?.name ?? 'Account',
+      onRemove: () =>
+        set({ accountIds: filters.accountIds.filter((x) => x !== id) }),
+    }),
+  )
+  filters.categoryIds.forEach((id) =>
+    chips.push({
+      key: `cat:${id}`,
+      label: catName(id),
+      onRemove: () =>
+        set({ categoryIds: filters.categoryIds.filter((x) => x !== id) }),
+    }),
+  )
+  filters.excludeCategoryIds.forEach((id) =>
+    chips.push({
+      key: `xcat:${id}`,
+      label: `Not ${catName(id)}`,
+      onRemove: () =>
+        set({
+          excludeCategoryIds: filters.excludeCategoryIds.filter((x) => x !== id),
+        }),
+    }),
+  )
+  filters.currencies.forEach((c) =>
+    chips.push({
+      key: `cur:${c}`,
+      label: c,
+      onRemove: () =>
+        set({ currencies: filters.currencies.filter((x) => x !== c) }),
+    }),
+  )
+
+  const count = activeFilterCount(filters)
 
   return (
-    <div className="flex h-full flex-col space-y-4">
+    <div id="txn-page" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Transactions</h1>
-        <DateRangePicker
-          preset={preset}
-          range={range}
-          onChange={(p, r) => {
-            setPreset(p)
-            setRange(r)
-          }}
-        />
+        <Button variant="outline" onClick={() => setDialogOpen(true)}>
+          <SlidersHorizontal size={16} />
+          Filters
+          {count > 0 && (
+            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-brand)] px-1.5 text-xs font-medium text-white">
+              {count}
+            </span>
+          )}
+        </Button>
       </div>
 
-      <Card className="space-y-3">
+      {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search
-              size={15}
-              className="absolute left-2.5 top-2.5 text-[var(--color-muted)]"
-            />
-            <Input
-              className="w-56 pl-8"
-              placeholder="Search title / description"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <MultiSelect
-            label="Type"
-            options={TYPES.map((t) => ({ value: t, label: t }))}
-            selected={types}
-            onChange={(v) => setTypes(v as TransactionType[])}
-          />
-          <MultiSelect
-            label="Account"
-            options={snap.accounts.map((a) => ({ value: a.id, label: a.name }))}
-            selected={accountIds}
-            onChange={setAccountIds}
-          />
-          <MultiSelect
-            label="Category"
-            options={[
-              ...snap.categories.map((c) => ({ value: c.id, label: c.name })),
-              { value: UNCATEGORIZED, label: 'Uncategorized' },
-            ]}
-            selected={categoryIds}
-            onChange={setCategoryIds}
-          />
-          {currencyOptions.length > 1 && (
-            <MultiSelect
-              label="Currency"
-              options={currencyOptions}
-              selected={currencies}
-              onChange={setCurrencies}
-            />
-          )}
-          <Input
-            type="number"
-            className="w-24"
-            placeholder="Min"
-            value={amountMin}
-            onChange={(e) => setAmountMin(e.target.value)}
-          />
-          <Input
-            type="number"
-            className="w-24"
-            placeholder="Max"
-            value={amountMax}
-            onChange={(e) => setAmountMax(e.target.value)}
-          />
-          <Button variant="ghost" onClick={resetFilters}>
-            Reset
-          </Button>
+          {chips.map((c) => (
+            <Chip key={c.key} onRemove={c.onRemove}>
+              {c.label}
+            </Chip>
+          ))}
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="text-xs text-[var(--color-muted)] underline-offset-2 hover:underline"
+          >
+            Clear all
+          </button>
         </div>
-        <div className="flex flex-wrap gap-4 text-sm text-[var(--color-muted)]">
-          <span>
-            <strong className="text-[var(--color-fg)]">
-              {rows.length.toLocaleString()}
-            </strong>{' '}
-            transactions
-          </span>
-          <span className="text-[var(--color-income)]">
-            +{formatMoney(totals.income, snap.base)}
-          </span>
-          <span className="text-[var(--color-expense)]">
-            -{formatMoney(totals.expense, snap.base)}
-          </span>
-          <span>Net {formatMoney(totals.net, snap.base)}</span>
-        </div>
-      </Card>
+      )}
 
-      <Card className="flex min-h-0 flex-1 flex-col p-0">
+      <div className="flex flex-wrap gap-4 text-sm text-[var(--color-muted)]">
+        <span>
+          <strong className="text-[var(--color-fg)]">
+            {rows.length.toLocaleString()}
+          </strong>{' '}
+          transactions
+        </span>
+        <span className="text-[var(--color-income)]">
+          +{formatMoney(totals.income, snap.base)}
+        </span>
+        <span className="text-[var(--color-expense)]">
+          -{formatMoney(totals.expense, snap.base)}
+        </span>
+        <span>Net {formatMoney(totals.net, snap.base)}</span>
+      </div>
+
+      <Card className="p-0">
         <div className="grid grid-cols-[110px_1fr_160px_140px_120px] gap-2 border-b border-[var(--color-border)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">
           <button
             className="flex items-center gap-1 text-left"
@@ -228,8 +271,13 @@ export default function Transactions() {
             Amount <SortIcon active={sort.key === 'amount'} dir={sort.dir} />
           </button>
         </div>
-        <div ref={parentRef} className="min-h-0 flex-1 overflow-auto">
+        {rows.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[var(--color-muted)]">
+            No transactions match these filters.
+          </div>
+        ) : (
           <div
+            ref={listRef}
             style={{ height: virt.getTotalSize(), position: 'relative', width: '100%' }}
           >
             {virt.getVirtualItems().map((vi) => {
@@ -238,22 +286,49 @@ export default function Transactions() {
                 <div
                   key={t.id}
                   className="absolute left-0 top-0 w-full"
-                  style={{ height: vi.size, transform: `translateY(${vi.start}px)` }}
+                  style={{
+                    height: vi.size,
+                    transform: `translateY(${vi.start - virt.options.scrollMargin}px)`,
+                  }}
                 >
-                  <Row t={t} accountMap={accountMap} categoryMap={categoryMap} base={snap.base} />
+                  <Row
+                    t={t}
+                    accountMap={accountMap}
+                    categoryMap={categoryMap}
+                    base={snap.base}
+                  />
                 </div>
               )
             })}
-            {rows.length === 0 && (
-              <div className="p-8 text-center text-sm text-[var(--color-muted)]">
-                No transactions match these filters.
-              </div>
-            )}
           </div>
-        </div>
+        )}
       </Card>
+
+      <FilterDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        filters={filters}
+        set={set}
+        reset={resetFilters}
+        accounts={snap.accounts}
+        categories={snap.categories}
+        currencyOptions={currencyOptions}
+      />
     </div>
   )
+}
+
+function cap(s: string): string {
+  return s.charAt(0) + s.slice(1).toLowerCase()
+}
+
+function rangeLabel(range: DateRange): string {
+  if (range.from && range.to) {
+    return `${formatDate(range.from)} – ${formatDate(range.to)}`
+  }
+  if (range.from) return `From ${formatDate(range.from)}`
+  if (range.to) return `Until ${formatDate(range.to)}`
+  return 'Custom'
 }
 
 function SortIcon({ active, dir }: { active: boolean; dir: 'asc' | 'desc' }) {

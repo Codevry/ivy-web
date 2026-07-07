@@ -1,20 +1,20 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import { useSnapshot } from '@/hooks/useSnapshot'
-import { Card, SectionTitle, Stat } from '@/components/ui'
+import { useAppStore } from '@/store/appStore'
+import { Card, SectionTitle, Stat, Button } from '@/components/ui'
 import { EntityChip } from '@/components/EntityChip'
 import { GroupBarChart } from '@/components/charts'
-import {
-  accountBalances,
-  netWorth,
-  indexAccounts,
-  type GroupTotal,
-} from '@/lib/finance'
+import { accountBalances, netWorth, type GroupTotal } from '@/lib/finance'
 import { formatMoney } from '@/lib/format'
 
 export default function Accounts() {
   const snap = useSnapshot()
   const navigate = useNavigate()
+  const allAccounts = useAppStore((s) => s.accounts)
+  const hiddenAccountIds = useAppStore((s) => s.hiddenAccountIds)
+  const toggleHidden = useAppStore((s) => s.toggleAccountHidden)
 
   const native = useMemo(
     () => accountBalances(snap.accounts, snap.transactions),
@@ -33,12 +33,21 @@ export default function Accounts() {
     return m
   }, [snap.transactions])
 
-  const accountMap = useMemo(() => indexAccounts(snap.accounts), [snap.accounts])
+  const hiddenSet = useMemo(() => new Set(hiddenAccountIds), [hiddenAccountIds])
+  const hiddenAccounts = useMemo(
+    () => allAccounts.filter((a) => hiddenSet.has(a.id)),
+    [allAccounts, hiddenSet],
+  )
 
   const barData: GroupTotal[] = useMemo(
     () =>
       nw.perAccount
-        .filter((p) => p.account.includeInBalance && p.baseValue != null)
+        .filter(
+          (p) =>
+            !hiddenSet.has(p.account.id) &&
+            p.account.includeInBalance &&
+            p.baseValue != null,
+        )
         .map((p) => ({
           id: p.account.id,
           name: p.account.name,
@@ -47,10 +56,8 @@ export default function Accounts() {
           count: txnCounts.get(p.account.id) ?? 0,
         }))
         .sort((a, b) => b.total - a.total),
-    [nw.perAccount, txnCounts],
+    [nw.perAccount, txnCounts, hiddenSet],
   )
-
-  void accountMap
 
   return (
     <div className="space-y-6">
@@ -83,18 +90,34 @@ export default function Accounts() {
       <div>
         <SectionTitle>All accounts</SectionTitle>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {nw.perAccount.map(({ account, baseValue }) => {
+          {nw.perAccount
+            .filter(({ account }) => !hiddenSet.has(account.id))
+            .map(({ account, baseValue }) => {
             const bal = native.get(account.id) ?? 0
             return (
-              <button
+              <Card
                 key={account.id}
-                onClick={() =>
-                  navigate(`/transactions?account=${encodeURIComponent(account.id)}`)
-                }
-                className="text-left"
+                className="group relative space-y-2 transition hover:border-[var(--color-brand)]"
               >
-                <Card className="space-y-2 transition hover:border-[var(--color-brand)]">
-                  <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  title="Hide this wallet from all views"
+                  onClick={() => toggleHidden(account.id)}
+                  className="absolute right-2 top-2 rounded-md p-1 text-[var(--color-muted)] opacity-0 transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-fg)] focus:opacity-100 group-hover:opacity-100"
+                  aria-label="Hide wallet"
+                >
+                  <EyeOff size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/transactions?account=${encodeURIComponent(account.id)}`,
+                    )
+                  }
+                  className="block w-full space-y-2 text-left"
+                >
+                  <div className="flex items-center justify-between pr-6">
                     <EntityChip
                       name={account.name}
                       icon={account.icon}
@@ -116,12 +139,40 @@ export default function Accounts() {
                     )}
                     {!account.includeInBalance && <span>Off balance</span>}
                   </div>
-                </Card>
-              </button>
+                </button>
+              </Card>
             )
           })}
         </div>
       </div>
+
+      {hiddenAccounts.length > 0 && (
+        <div>
+          <SectionTitle>Hidden ({hiddenAccounts.length})</SectionTitle>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            Hidden wallets and their transactions are excluded from every view.
+            Their data is preserved — unhide any time.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {hiddenAccounts.map((account) => (
+              <Card
+                key={account.id}
+                className="flex items-center justify-between gap-2 opacity-75"
+              >
+                <EntityChip
+                  name={account.name}
+                  icon={account.icon}
+                  color={account.color}
+                />
+                <Button variant="ghost" onClick={() => toggleHidden(account.id)}>
+                  <Eye size={15} />
+                  Unhide
+                </Button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

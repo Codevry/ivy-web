@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { useSnapshot } from '@/hooks/useSnapshot'
+import { useAppStore } from '@/store/appStore'
 import { DateRangePicker } from '@/components/DateRangePicker'
 import { Card, Stat, SectionTitle } from '@/components/ui'
 import { EntityChip } from '@/components/EntityChip'
@@ -24,6 +25,8 @@ import { presetRange, type DateRange, type PresetKey } from '@/lib/dateRanges'
 
 export default function Dashboard() {
   const snap = useSnapshot()
+  const hiddenAccountIds = useAppStore((s) => s.hiddenAccountIds)
+  const hiddenSet = useMemo(() => new Set(hiddenAccountIds), [hiddenAccountIds])
   const [preset, setPreset] = useState<PresetKey>('last12m')
   const [range, setRange] = useState<DateRange>(() => presetRange('last12m'))
 
@@ -198,7 +201,9 @@ export default function Dashboard() {
       <div>
         <SectionTitle>Accounts</SectionTitle>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {nw.perAccount.map(({ account, nativeBalance, baseValue }) => (
+          {nw.perAccount
+            .filter(({ account }) => !hiddenSet.has(account.id))
+            .map(({ account, nativeBalance, baseValue }) => (
             <Card key={account.id} className="space-y-1">
               <div className="flex items-center gap-2">
                 <EntityChip

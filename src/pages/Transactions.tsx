@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, SlidersHorizontal } from 'lucide-react'
 import { useSnapshot } from '@/hooks/useSnapshot'
+import { useAppStore } from '@/store/appStore'
 import { EntityChip } from '@/components/EntityChip'
 import { Card, Button, Chip, cx } from '@/components/ui'
 import {
@@ -27,6 +28,7 @@ type SortKey = 'dateTime' | 'amount'
 
 export default function Transactions() {
   const snap = useSnapshot()
+  const hiddenAccountIds = useAppStore((s) => s.hiddenAccountIds)
   const [params] = useSearchParams()
   const accountMap = useMemo(() => indexAccounts(snap.accounts), [snap.accounts])
   const categoryMap = useMemo(
@@ -48,6 +50,13 @@ export default function Transactions() {
   const set = (patch: Partial<FilterState>) =>
     setFilters((f) => ({ ...f, ...patch }))
   const resetFilters = () => setFilters(emptyFilters)
+
+  // Hidden accounts are not offered as filter options (they don't show in
+  // views), but their transactions remain in the table and in all totals.
+  const visibleAccounts = useMemo(
+    () => snap.accounts.filter((a) => !hiddenAccountIds.includes(a.id)),
+    [snap.accounts, hiddenAccountIds],
+  )
 
   const currencyOptions = useMemo(
     () =>
@@ -310,7 +319,7 @@ export default function Transactions() {
         filters={filters}
         set={set}
         reset={resetFilters}
-        accounts={snap.accounts}
+        accounts={visibleAccounts}
         categories={snap.categories}
         currencyOptions={currencyOptions}
       />

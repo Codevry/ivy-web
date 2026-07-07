@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { RequireData } from '@/components/RequireData'
+import { RouteError } from '@/components/RouteError'
 import { useAppStore } from '@/store/appStore'
 import Dashboard from '@/pages/Dashboard'
 import Transactions from '@/pages/Transactions'
@@ -18,13 +19,17 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: <AppLayout />,
+    // Catches AppLayout-level errors (full-page fallback).
+    errorElement: <RouteError />,
     children: [
-      { index: true, element: withData(<Dashboard />) },
-      { path: 'transactions', element: withData(<Transactions />) },
-      { path: 'categories', element: withData(<Categories />) },
-      { path: 'accounts', element: withData(<Accounts />) },
-      { path: 'reports', element: withData(<Reports />) },
-      { path: 'settings', element: <Settings /> },
+      // Per-child errorElement renders inside the layout's Outlet, so the
+      // sidebar/header stay intact when a single page throws.
+      { index: true, element: withData(<Dashboard />), errorElement: <RouteError /> },
+      { path: 'transactions', element: withData(<Transactions />), errorElement: <RouteError /> },
+      { path: 'categories', element: withData(<Categories />), errorElement: <RouteError /> },
+      { path: 'accounts', element: withData(<Accounts />), errorElement: <RouteError /> },
+      { path: 'reports', element: withData(<Reports />), errorElement: <RouteError /> },
+      { path: 'settings', element: <Settings />, errorElement: <RouteError /> },
     ],
   },
 ])

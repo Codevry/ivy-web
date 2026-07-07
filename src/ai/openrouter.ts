@@ -27,6 +27,7 @@ export interface ToolEvent {
 }
 
 function systemPrompt(snap: DataSnapshot): string {
+  const today = new Date().toISOString().slice(0, 10)
   return [
     'You are a financial analyst assistant embedded in a read-only web app over the user\'s Ivy Wallet data.',
     `The base/reporting currency is ${snap.base}. Monetary totals from tools are already converted to ${snap.base} unless a native currency is shown.`,
@@ -34,7 +35,8 @@ function systemPrompt(snap: DataSnapshot): string {
     'Call get_overview first if you are unsure what accounts/categories exist.',
     'Be concise. Format money with currency symbols/codes and use short tables or bullets when helpful.',
     'If a tool reports missingCurrencies, mention that those amounts were excluded due to missing FX rates.',
-    'Dates in the data range are real; today\'s questions are about historical imported data.',
+    `Today's date is ${today}. Resolve relative date ranges ("last 3 months", "this year", "last 30 days") against today's date and pass concrete dateFrom/dateTo to the tools. Never assume the data ends today — call get_overview to see the actual date range if a relative range returns nothing.`,
+    'For "top"/"largest"/"biggest" transactions, call query_transactions with sortBy:"amount" so results are ordered by amount, not date.',
   ].join('\n')
 }
 

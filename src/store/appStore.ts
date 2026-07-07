@@ -27,10 +27,21 @@ const LS = {
   model: 'ivy.openrouter.model',
   theme: 'ivy.theme',
   base: 'ivy.baseCurrency',
+  hidden: 'ivy.hiddenAccounts',
 }
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', theme === 'dark')
+}
+
+function loadHiddenAccounts(): string[] {
+  try {
+    const raw = localStorage.getItem(LS.hidden)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 interface AppState {
@@ -58,6 +69,8 @@ interface AppState {
   theme: Theme
 
   transfersAsIncExp: boolean
+  /** Account ids hidden from all views (data is preserved). */
+  hiddenAccountIds: string[]
 
   init: () => Promise<void>
   importFile: (file: File) => Promise<ImportMeta>
@@ -67,6 +80,7 @@ interface AppState {
   setBaseCurrency: (currency: string) => Promise<void>
   setOpenRouter: (key: string, model: string) => void
   setTheme: (theme: Theme) => void
+  toggleAccountHidden: (id: string) => void
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -95,6 +109,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: (localStorage.getItem(LS.theme) as Theme) ?? 'light',
 
   transfersAsIncExp: false,
+  hiddenAccountIds: loadHiddenAccounts(),
 
   async init() {
     applyTheme(get().theme)
@@ -200,5 +215,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     localStorage.setItem(LS.theme, theme)
     applyTheme(theme)
     set({ theme })
+  },
+
+  toggleAccountHidden(id) {
+    const current = get().hiddenAccountIds
+    const next = current.includes(id)
+      ? current.filter((x) => x !== id)
+      : [...current, id]
+    localStorage.setItem(LS.hidden, JSON.stringify(next))
+    set({ hiddenAccountIds: next })
   },
 }))

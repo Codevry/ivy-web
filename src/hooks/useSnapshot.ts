@@ -11,6 +11,9 @@ export function useSnapshot(): DataSnapshot {
   const base = useAppStore((s) => s.baseCurrency)
   const transfersAsIncExp = useAppStore((s) => s.transfersAsIncExp)
 
+  // The snapshot always holds the FULL dataset so every calculation (balances,
+  // net worth, totals, charts) is unaffected by hidden accounts. Hiding only
+  // suppresses an account from listing views — see `hiddenAccountIds` consumers.
   return useMemo(
     () => ({ accounts, categories, transactions, rates, base, transfersAsIncExp }),
     [accounts, categories, transactions, rates, base, transfersAsIncExp],

@@ -13,6 +13,7 @@ import {
   resolveCategoryId,
 } from '@/db/queries'
 import type { TxnFilter } from '@/lib/finance'
+import { convert } from '@/lib/currency'
 import type { TransactionType } from '@/types'
 
 export interface ToolDef {
@@ -99,12 +100,18 @@ export const TOOL_DEFS: ToolDef[] = [
     function: {
       name: 'query_transactions',
       description:
-        'List individual transactions matching a filter (most recent first). Returns at most `limit` rows.',
+        'List individual transactions matching a filter. Returns at most `limit` rows. Use sortBy:"amount" for "top"/"largest" transactions, otherwise results are most-recent-first.',
       parameters: {
         type: 'object',
         properties: {
           filter: filterSchema,
           limit: { type: 'number', description: 'Max rows (default 50, max 200)' },
+          sortBy: {
+            type: 'string',
+            enum: ['date', 'amount'],
+            description:
+              'Sort key. "date" = most recent first (default). "amount" = largest base-currency amount first, for top/largest queries.',
+          },
         },
       },
     },
@@ -182,12 +189,22 @@ export function runTool(
       return aggregate(snap, a.dimension, a.metric, toTxnFilter(snap, a.filter)).slice(0, 50)
     }
     case 'query_transactions': {
-      const a = args as { filter?: RawFilter; limit?: number }
+      const a = args as { filter?: RawFilter; limit?: number; sortBy?: 'date' | 'amount' }
       const limit = Math.min(a.limit ?? 50, 200)
-      const list = queryTransactions(snap, toTxnFilter(snap, a.filter))
-        .sort((x, y) => y.dateTime - x.dateTime)
-        .slice(0, limit)
       const accById = new Map(snap.accounts.map((acc) => [acc.id, acc]))
+      // For amount sort, rank by base-currency value so cross-currency txns
+      // compare fairly; unconvertible amounts fall back to their native value.
+      const baseAmount = (t: { amount: number; accountId: string }) => {
+        const cur = accById.get(t.accountId)?.currency ?? snap.base
+        return Math.abs(convert(t.amount, cur, snap.base, snap.rates) ?? t.amount)
+      }
+      const sorted = queryTransactions(snap, toTxnFilter(snap, a.filter))
+      if (a.sortBy === 'amount') {
+        sorted.sort((x, y) => baseAmount(y) - baseAmount(x))
+      } else {
+        sorted.sort((x, y) => y.dateTime - x.dateTime)
+      }
+      const list = sorted.slice(0, limit)
       const catById = new Map(snap.categories.map((c) => [c.id, c]))
       return list.map((t) => ({
         date: new Date(t.dateTime).toISOString().slice(0, 10),
